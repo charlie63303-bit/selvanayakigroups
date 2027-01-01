@@ -263,12 +263,14 @@
 
       const actions = document.querySelector('.nav-actions') || document.querySelector('.nav-container');
       if (actions && !document.getElementById('themeToggle')) {
+        const isDark = initial === 'dark';
         const btn = document.createElement('button');
         btn.id = 'themeToggle';
         btn.type = 'button';
         btn.className = 'icon-btn';
-        btn.setAttribute('aria-label', 'Toggle dark mode');
-        btn.innerHTML = `<i class="fa-solid ${initial === 'dark' ? 'fa-sun' : 'fa-moon'}" aria-hidden="true"></i>`;
+        btn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+        btn.setAttribute('aria-pressed', String(isDark));
+        btn.innerHTML = `<i class="fa-solid ${isDark ? 'fa-sun' : 'fa-moon'}" aria-hidden="true"></i>`;
         btn.addEventListener('click', () => this.toggle());
         const menuToggle = actions.querySelector('.menu-toggle');
         menuToggle ? actions.insertBefore(btn, menuToggle) : actions.appendChild(btn);
