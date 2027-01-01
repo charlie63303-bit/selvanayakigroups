@@ -276,8 +276,14 @@
     },
     apply(theme, reapplyConfig = true) {
       document.documentElement.setAttribute('data-theme', theme);
-      const icon = document.querySelector('#themeToggle i');
-      if (icon) icon.className = `fa-solid ${theme === 'dark' ? 'fa-sun' : 'fa-moon'}`;
+      const btn = document.getElementById('themeToggle');
+      if (btn) {
+        const isDark = theme === 'dark';
+        btn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+        btn.setAttribute('aria-pressed', String(isDark));
+        const icon = btn.querySelector('i');
+        if (icon) icon.className = `fa-solid ${isDark ? 'fa-sun' : 'fa-moon'}`;
+      }
       if (reapplyConfig) SiteConfigEngine.apply();
     },
     toggle() {
@@ -344,6 +350,29 @@
       }
 
       this.backdrop.addEventListener('click', () => this.closeDrawer());
+
+      // Inject Close (X) button inside mobile drawer
+      if (this.navMenu && !this.navMenu.querySelector('.nav-drawer-close')) {
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'nav-drawer-close';
+        closeBtn.setAttribute('aria-label', 'Close navigation menu');
+        closeBtn.innerHTML = `<i class="fa-solid fa-xmark" aria-hidden="true"></i>`;
+        closeBtn.addEventListener('click', () => this.closeDrawer());
+        this.navMenu.prepend(closeBtn);
+      }
+
+      // Close mobile drawer on Escape or resize to desktop
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && this.navMenu?.classList.contains('active')) {
+          this.closeDrawer();
+        }
+      });
+      window.addEventListener('resize', () => {
+        if (window.innerWidth > 980 && this.navMenu?.classList.contains('active')) {
+          this.closeDrawer();
+        }
+      });
 
       // Accessible dropdowns
       this.navbar.querySelectorAll('.dropdown').forEach((dd) => {
@@ -487,7 +516,7 @@
             }
           });
         },
-        { threshold: 0.1, rootMargin: '0px 0px -30px 0px' }
+        { threshold: 0.01, rootMargin: '0px 0px 60px 0px' }
       );
       targets.forEach((el) => io.observe(el));
     }
@@ -732,9 +761,14 @@
       this.lb.setAttribute('role', 'dialog');
       this.lb.setAttribute('aria-modal', 'true');
       this.lb.innerHTML = `
-        <button type="button" class="sg-modal__close" style="position:fixed;top:18px;right:18px;" aria-label="Close viewer">
-          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-        </button>
+        <div class="lb-toolbar">
+          <button type="button" class="sg-modal__close lb-zoom-btn" aria-label="Toggle zoom">
+            <i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="sg-modal__close lb-close-btn" aria-label="Close viewer">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
+        </div>
         <button type="button" class="lb-nav lb-prev" aria-label="Previous image">
           <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
         </button>
@@ -749,8 +783,15 @@
       document.body.appendChild(this.lb);
 
       const lbImg = this.lb.querySelector('.lb-stage img');
-      lbImg.addEventListener('click', () => lbImg.classList.toggle('is-zoomed'));
-      this.lb.querySelector('.sg-modal__close').addEventListener('click', () => this.close());
+      const zoomBtn = this.lb.querySelector('.lb-zoom-btn');
+      const toggleZoom = () => {
+        const z = lbImg.classList.toggle('is-zoomed');
+        const icon = zoomBtn.querySelector('i');
+        if (icon) icon.className = `fa-solid ${z ? 'fa-magnifying-glass-minus' : 'fa-magnifying-glass-plus'}`;
+      };
+      lbImg.addEventListener('click', toggleZoom);
+      zoomBtn.addEventListener('click', toggleZoom);
+      this.lb.querySelector('.lb-close-btn').addEventListener('click', () => this.close());
       this.lb.querySelector('.lb-prev').addEventListener('click', () => this.step(-1));
       this.lb.querySelector('.lb-next').addEventListener('click', () => this.step(1));
       this.lb.addEventListener('click', (e) => { if (e.target === this.lb) this.close(); });
@@ -835,10 +876,18 @@
       lbImg.alt = img?.alt || 'Gallery image';
       this.lb.querySelector('.lb-title').textContent = item.dataset.caption || img?.alt || 'Selvanayaki Groups';
       this.lb.querySelector('.lb-counter').textContent = `${this.current + 1} / ${this.visibleItems.length}`;
+      const zi = this.lb.querySelector('.lb-zoom-btn i');
+      if (zi) zi.className = 'fa-solid fa-magnifying-glass-plus';
     },
 
     open(idx) { this.current = idx; this.render(); this.lb.classList.add('is-open'); document.body.style.overflow = 'hidden'; },
-    close() { this.lb.classList.remove('is-open'); document.body.style.overflow = ''; this.lb.querySelector('.lb-stage img').classList.remove('is-zoomed'); },
+    close() {
+      this.lb.classList.remove('is-open');
+      document.body.style.overflow = '';
+      this.lb.querySelector('.lb-stage img').classList.remove('is-zoomed');
+      const zi = this.lb.querySelector('.lb-zoom-btn i');
+      if (zi) zi.className = 'fa-solid fa-magnifying-glass-plus';
+    },
     step(delta) { if (!this.visibleItems.length) return; this.current = (this.current + delta + this.visibleItems.length) % this.visibleItems.length; this.render(); }
   };
 
