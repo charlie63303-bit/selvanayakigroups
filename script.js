@@ -1,16 +1,20 @@
 /* ==========================================================================
-   SELVANAYAKI GROUPS — ADVANCED INTERACTIVE ENGINE (script.js)
-   Zero-dependency ES6+ modular architecture
-   Modules: ThemeManager, NavbarController, ScrollProgress & ScrollTop,
-            ScrollReveal, CounterAnimator, SectorSlider, CatalogController,
-            GalleryLightbox, InquiryForm, CommandPalette, Copy & Toast
+   SELVANAYAKI GROUPS — ADVANCED INTERACTIVE ENGINE & SITE STUDIO (script.js)
+   Zero-dependency ES6+ modular architecture — ready for future upgrades.
+   Modules: Toast, ThemeManager, SiteConfigEngine, NavbarController,
+            ScrollWidgets, ScrollReveal, CounterAnimator, SectorSlider,
+            CatalogController, GalleryLightbox, InquiryForm, CommandPalette
    ========================================================================== */
 
 (() => {
   'use strict';
 
   const CONFIG = {
+    repoOwner: 'charlie63303-bit',
+    repoName: 'selvanayakigroups',
+    repoBranch: 'main',
     whatsappDefault: '919842263303',
+    configStorageKey: 'sg-site-config-override',
     searchIndex: [
       { title: 'Home', sub: 'Selvanayaki Groups — Main Overview', href: 'index', tag: 'Page', icon: 'fa-house' },
       { title: 'About Us', sub: 'Our story since 1996, vision, mission & timeline', href: 'about', tag: 'Page', icon: 'fa-building' },
@@ -31,6 +35,64 @@
       { title: 'Privacy Policy', sub: 'How Selvanayaki Groups handles and protects data', href: 'privacy-policy', tag: 'Legal', icon: 'fa-shield-halved' },
       { title: 'Terms of Service', sub: 'Warranties, turnaround times & governing law', href: 'terms-of-service', tag: 'Legal', icon: 'fa-file-contract' }
     ]
+  };
+
+  const DEFAULT_SITE_CONFIG = {
+    version: 1,
+    brandColor: '#2563eb',
+    defaultTheme: 'system',
+    announcement: {
+      enabled: false,
+      text: 'Authorized KSB, Kirloskar, Bharat Bijlee, Trubore & Tufropes — Visit our Coimbatore, Pollachi & Dharapuram branches!',
+      linkText: 'Contact Us',
+      linkHref: 'index#contact'
+    },
+    hero: {
+      eyebrow: 'Trusted Across Tamil Nadu Since 1996',
+      subtitle: "Coimbatore's authorized dealer and factory-certified service center for KSB Pumps, Kirloskar Pumps, Bharat Bijlee Motors, Trubore Pipes & Tufropes."
+    },
+    contact: {
+      phone: '+91 98422 63303',
+      whatsapp: '919842263303',
+      email: 'selvanayakiksb@gmail.com'
+    },
+    customGallery: []
+  };
+
+  /* ------------------------------------------------------------------------
+     Utility Helpers
+     ------------------------------------------------------------------------ */
+  const escapeHtml = (str) =>
+    String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const deepMerge = (base, override) => {
+    const out = { ...base };
+    if (!override || typeof override !== 'object') return out;
+    for (const key of Object.keys(override)) {
+      if (override[key] && typeof override[key] === 'object' && !Array.isArray(override[key]) && base[key]) {
+        out[key] = deepMerge(base[key], override[key]);
+      } else {
+        out[key] = override[key];
+      }
+    }
+    return out;
+  };
+
+  const shiftHex = (hex, percent) => {
+    const clean = (hex || '#2563eb').replace('#', '');
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '#2563eb';
+    const num = parseInt(clean, 16);
+    const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) + (percent < 0 ? ((num >> 16) & 255) * percent : (255 - ((num >> 16) & 255)) * percent))));
+    const g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) + (percent < 0 ? ((num >> 8) & 255) * percent : (255 - ((num >> 8) & 255)) * percent))));
+    const b = Math.min(255, Math.max(0, Math.round((num & 255) + (percent < 0 ? (num & 255) * percent : (255 - (num & 255)) * percent))));
+    return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+  };
+
+  const hexToRgba = (hex, alpha) => {
+    const clean = (hex || '#2563eb').replace('#', '');
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return `rgba(37, 99, 235, ${alpha})`;
+    const num = parseInt(clean, 16);
+    return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
   };
 
   /* ------------------------------------------------------------------------
@@ -65,7 +127,131 @@
   })();
 
   /* ------------------------------------------------------------------------
-     1. Theme Manager (Light / Dark persisted in localStorage)
+     1. Site Config Engine (loads site-config.json + local overrides)
+     ------------------------------------------------------------------------ */
+  const SiteConfigEngine = {
+    data: deepMerge(DEFAULT_SITE_CONFIG, {}),
+    listeners: [],
+
+    onChange(fn) {
+      this.listeners.push(fn);
+    },
+
+    async init() {
+      // Load published site-config.json if served over HTTP(S)
+      if (window.location.protocol.startsWith('http')) {
+        try {
+          const res = await fetch('site-config.json', { cache: 'no-store' });
+          if (res.ok) {
+            const remote = await res.json();
+            this.data = deepMerge(this.data, remote);
+          }
+        } catch {
+          // Safe silent fallback when offline or missing
+        }
+      }
+
+      // Layer local preview overrides created in Admin Studio
+      try {
+        const localRaw = localStorage.getItem(CONFIG.configStorageKey);
+        if (localRaw) {
+          this.data = deepMerge(this.data, JSON.parse(localRaw));
+        }
+      } catch {
+        // Ignore corrupt local override
+      }
+
+      this.apply();
+    },
+
+    saveLocal(nextData) {
+      this.data = deepMerge(DEFAULT_SITE_CONFIG, nextData);
+      try {
+        localStorage.setItem(CONFIG.configStorageKey, JSON.stringify(this.data));
+      } catch (err) {
+        Toast.show('Storage full — remove large local images or publish to GitHub.', 'fa-triangle-exclamation', 4000);
+        throw err;
+      }
+      this.apply();
+    },
+
+    resetLocal() {
+      localStorage.removeItem(CONFIG.configStorageKey);
+      this.data = deepMerge(DEFAULT_SITE_CONFIG, {});
+      this.apply();
+    },
+
+    apply() {
+      const cfg = this.data;
+      const root = document.documentElement;
+
+      // 1. Brand accent color tokens
+      if (cfg.brandColor && /^#[0-9a-fA-F]{6}$/.test(cfg.brandColor)) {
+        const base = cfg.brandColor;
+        const isDark = root.getAttribute('data-theme') === 'dark';
+        root.style.setProperty('--brand-500', shiftHex(base, 0.16));
+        root.style.setProperty('--brand-600', base);
+        root.style.setProperty('--brand-700', shiftHex(base, -0.14));
+        root.style.setProperty('--brand-800', shiftHex(base, -0.26));
+        root.style.setProperty('--brand-900', shiftHex(base, -0.4));
+        root.style.setProperty('--text-brand', isDark ? shiftHex(base, 0.42) : shiftHex(base, -0.14));
+        root.style.setProperty('--border-brand', hexToRgba(base, isDark ? 0.36 : 0.25));
+        root.style.setProperty('--bg-brand-soft', hexToRgba(base, isDark ? 0.16 : 0.08));
+        root.style.setProperty('--shadow-brand', `0 12px 28px ${hexToRgba(base, 0.28)}`);
+      }
+
+      // 2. Announcement Banner
+      let bar = document.getElementById('sgAnnouncementBar');
+      const dismissed = sessionStorage.getItem('sg-banner-dismissed') === '1';
+      if (cfg.announcement?.enabled && cfg.announcement?.text && !dismissed) {
+        if (!bar) {
+          bar = document.createElement('div');
+          bar.id = 'sgAnnouncementBar';
+          bar.className = 'announcement-bar';
+          bar.setAttribute('role', 'region');
+          bar.setAttribute('aria-label', 'Announcement');
+          document.body.prepend(bar);
+        }
+        const linkHtml = cfg.announcement.linkText && cfg.announcement.linkHref
+          ? ` <a href="${escapeHtml(cfg.announcement.linkHref)}">${escapeHtml(cfg.announcement.linkText)}</a>`
+          : '';
+        bar.innerHTML = `<span>${escapeHtml(cfg.announcement.text)}${linkHtml}</span>
+          <button type="button" class="announcement-bar__close" aria-label="Dismiss announcement">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>`;
+        bar.querySelector('.announcement-bar__close').addEventListener('click', () => {
+          sessionStorage.setItem('sg-banner-dismissed', '1');
+          bar.remove();
+          root.style.setProperty('--banner-h', '0px');
+        });
+        root.style.setProperty('--banner-h', `${bar.offsetHeight || 36}px`);
+      } else {
+        bar?.remove();
+        root.style.setProperty('--banner-h', '0px');
+      }
+
+      // 3. Hero copy (index.html)
+      if (cfg.hero?.eyebrow) {
+        const el = document.querySelector('#home .hero-inner .badge');
+        if (el) el.innerHTML = `<i class="fa-solid fa-award" aria-hidden="true"></i> ${escapeHtml(cfg.hero.eyebrow)}`;
+      }
+      if (cfg.hero?.subtitle) {
+        const el = document.querySelector('#home .hero-subtitle');
+        if (el) el.textContent = cfg.hero.subtitle;
+      }
+
+      // 4. WhatsApp default
+      if (cfg.contact?.whatsapp) {
+        CONFIG.whatsappDefault = cfg.contact.whatsapp.replace(/\D/g, '') || CONFIG.whatsappDefault;
+      }
+
+      // 5. Notify listeners (e.g., GalleryLightbox to render custom uploaded images)
+      this.listeners.forEach((fn) => fn(cfg));
+    }
+  };
+
+  /* ------------------------------------------------------------------------
+     2. Theme Manager (Light / Dark persisted in localStorage)
      ------------------------------------------------------------------------ */
   const ThemeManager = {
     storageKey: 'sg-theme',
@@ -73,10 +259,10 @@
       const saved = localStorage.getItem(this.storageKey);
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       const initial = saved || (prefersDark ? 'dark' : 'light');
-      this.apply(initial);
+      this.apply(initial, false);
 
-      const navRight = document.querySelector('.nav-actions') || document.querySelector('.nav-container');
-      if (navRight && !document.getElementById('themeToggle')) {
+      const actions = document.querySelector('.nav-actions') || document.querySelector('.nav-container');
+      if (actions && !document.getElementById('themeToggle')) {
         const btn = document.createElement('button');
         btn.id = 'themeToggle';
         btn.type = 'button';
@@ -84,32 +270,27 @@
         btn.setAttribute('aria-label', 'Toggle dark mode');
         btn.innerHTML = `<i class="fa-solid ${initial === 'dark' ? 'fa-sun' : 'fa-moon'}" aria-hidden="true"></i>`;
         btn.addEventListener('click', () => this.toggle());
-        const menuToggle = navRight.querySelector('.menu-toggle');
-        if (menuToggle) {
-          navRight.insertBefore(btn, menuToggle);
-        } else {
-          navRight.appendChild(btn);
-        }
+        const menuToggle = actions.querySelector('.menu-toggle');
+        menuToggle ? actions.insertBefore(btn, menuToggle) : actions.appendChild(btn);
       }
     },
-    apply(theme) {
+    apply(theme, reapplyConfig = true) {
       document.documentElement.setAttribute('data-theme', theme);
       const icon = document.querySelector('#themeToggle i');
-      if (icon) {
-        icon.className = `fa-solid ${theme === 'dark' ? 'fa-sun' : 'fa-moon'}`;
-      }
+      if (icon) icon.className = `fa-solid ${theme === 'dark' ? 'fa-sun' : 'fa-moon'}`;
+      if (reapplyConfig) SiteConfigEngine.apply();
     },
     toggle() {
       const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
       const next = current === 'dark' ? 'light' : 'dark';
       localStorage.setItem(this.storageKey, next);
-      this.apply(next);
-      Toast.show(`Switched to ${next} mode`, next === 'dark' ? 'fa-moon' : 'fa-sun', 1800);
+      this.apply(next, true);
+      Toast.show(`Switched to ${next} mode`, next === 'dark' ? 'fa-moon' : 'fa-sun', 1600);
     }
   };
 
   /* ------------------------------------------------------------------------
-     2. Navbar Controller (Scroll State, Active Link, Drawer, Accessible Dropdown)
+     3. Navbar Controller (Fixed active state, Dropdowns, Mobile Drawer)
      ------------------------------------------------------------------------ */
   const NavbarController = {
     init() {
@@ -118,12 +299,10 @@
       this.navMenu = document.getElementById('nav-menu');
       if (!this.navbar) return;
 
-      // Backdrop for mobile drawer
       this.backdrop = document.createElement('div');
       this.backdrop.className = 'nav-backdrop';
       document.body.appendChild(this.backdrop);
 
-      // Ensure nav-actions wrapper exists for Search + Theme + Mobile Toggle
       const navContainer = this.navbar.querySelector('.nav-container');
       let actions = this.navbar.querySelector('.nav-actions');
       if (!actions && navContainer) {
@@ -137,18 +316,19 @@
         }
       }
 
-      // Inject Search / Command Palette Trigger
+      // Inject Search button
       if (actions && !document.getElementById('cmdOpenBtn')) {
         const searchBtn = document.createElement('button');
         searchBtn.id = 'cmdOpenBtn';
         searchBtn.type = 'button';
         searchBtn.className = 'icon-btn search-trigger-btn';
         searchBtn.setAttribute('aria-label', 'Quick search (Ctrl+K)');
-        searchBtn.innerHTML = `<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span class="search-trigger-label">Search</span>`;
+        searchBtn.title = 'Search (Ctrl+K)';
+        searchBtn.innerHTML = `<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span class="nav-btn-label">Search</span>`;
         actions.insertBefore(searchBtn, actions.firstChild);
       }
 
-      // Upgrade mobile toggle to accessible button semantics
+      // Accessible mobile toggle
       if (this.menuToggle) {
         this.menuToggle.setAttribute('role', 'button');
         this.menuToggle.setAttribute('tabindex', '0');
@@ -165,7 +345,7 @@
 
       this.backdrop.addEventListener('click', () => this.closeDrawer());
 
-      // Accessible Dropdowns (click on mobile/keyboard, hover on desktop)
+      // Accessible dropdowns
       this.navbar.querySelectorAll('.dropdown').forEach((dd) => {
         const btn = dd.querySelector('.dropbtn');
         if (!btn) return;
@@ -187,22 +367,29 @@
         }
       });
 
-      // Close mobile drawer when clicking a link
       this.navMenu?.querySelectorAll('a').forEach((link) => {
         link.addEventListener('click', () => this.closeDrawer());
       });
 
-      // Highlight active page link
+      // Fixed Active Link detection: skip hash links (#contact) unless hash explicitly matches
       const path = window.location.pathname.split('/').pop().replace(/\.html$/i, '') || 'index';
+      const currentHash = window.location.hash;
       this.navMenu?.querySelectorAll('a').forEach((a) => {
-        const href = (a.getAttribute('href') || '').split('#')[0].replace(/\.html$/i, '');
-        if (href && href.toLowerCase() === path.toLowerCase()) {
+        const rawHref = a.getAttribute('href') || '';
+        const [rawPage, hash] = rawHref.split('#');
+        const page = (rawPage || 'index').replace(/\.html$/i, '');
+        if (hash) {
+          if (currentHash === `#${hash}` && page.toLowerCase() === path.toLowerCase()) {
+            a.classList.add('is-active');
+          }
+          return;
+        }
+        if (page && page.toLowerCase() === path.toLowerCase()) {
           a.classList.add('is-active');
           a.setAttribute('aria-current', 'page');
         }
       });
 
-      // Scroll-aware navbar style
       const onScroll = () => this.navbar.classList.toggle('scrolled', window.scrollY > 36);
       window.addEventListener('scroll', onScroll, { passive: true });
       onScroll();
@@ -214,9 +401,7 @@
       document.body.style.overflow = open ? 'hidden' : '';
       this.menuToggle?.setAttribute('aria-expanded', String(Boolean(open)));
       const icon = this.menuToggle?.querySelector('i');
-      if (icon) {
-        icon.className = open ? 'fa-solid fa-xmark' : 'fa-solid fa-bars';
-      }
+      if (icon) icon.className = open ? 'fa-solid fa-xmark' : 'fa-solid fa-bars';
     },
 
     closeDrawer() {
@@ -230,11 +415,10 @@
   };
 
   /* ------------------------------------------------------------------------
-     3. Scroll Progress Bar & Floating Widgets (WhatsApp + Scroll-to-Top Ring)
+     4. Scroll Progress Bar & Floating Action Buttons
      ------------------------------------------------------------------------ */
   const ScrollWidgets = {
     init() {
-      // Progress bar
       const progress = document.createElement('div');
       progress.className = 'scroll-progress';
       progress.setAttribute('aria-hidden', 'true');
@@ -243,7 +427,6 @@
       progress.appendChild(bar);
       document.body.appendChild(progress);
 
-      // FAB stack
       const stack = document.createElement('div');
       stack.className = 'fab-stack';
       stack.innerHTML = `
@@ -284,19 +467,17 @@
   };
 
   /* ------------------------------------------------------------------------
-     4. Scroll Reveal Engine (IntersectionObserver with Stagger)
+     5. Scroll Reveal Engine
      ------------------------------------------------------------------------ */
   const ScrollReveal = {
     init() {
       const targets = document.querySelectorAll('[data-reveal]');
       if (!targets.length) return;
-
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (reduced || !('IntersectionObserver' in window)) {
         targets.forEach((el) => el.classList.add('is-visible'));
         return;
       }
-
       const io = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {
@@ -306,39 +487,31 @@
             }
           });
         },
-        { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+        { threshold: 0.1, rootMargin: '0px 0px -30px 0px' }
       );
-
       targets.forEach((el) => io.observe(el));
     }
   };
 
   /* ------------------------------------------------------------------------
-     5. Smooth Ease-Out Counter Animator (requestAnimationFrame)
+     6. Smooth Ease-Out Counter Animator
      ------------------------------------------------------------------------ */
   const CounterAnimator = {
     init() {
       const wrappers = document.querySelectorAll('.achievements-wrapper');
       if (!wrappers.length) return;
-
       const animateOne = (el) => {
         const target = Number(el.getAttribute('data-target')) || 0;
         const duration = target > 1500 ? 1500 : 1200;
         const start = performance.now();
-
         const tick = (now) => {
           const progress = Math.min((now - start) / duration, 1);
           const eased = 1 - Math.pow(1 - progress, 3);
-          el.textContent = Math.round(target * eased).toString();
-          if (progress < 1) {
-            requestAnimationFrame(tick);
-          } else {
-            el.textContent = target.toString();
-          }
+          el.textContent = String(Math.round(target * eased));
+          if (progress < 1) requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       };
-
       const io = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {
@@ -348,15 +521,14 @@
             }
           });
         },
-        { threshold: 0.3 }
+        { threshold: 0.28 }
       );
-
       wrappers.forEach((w) => io.observe(w));
     }
   };
 
   /* ------------------------------------------------------------------------
-     6. Sector Tabs & Swipeable Carousel
+     7. Sector Tabs & Swipeable Carousel
      ------------------------------------------------------------------------ */
   const SectorSlider = {
     init() {
@@ -372,11 +544,8 @@
       let timer = null;
       let touchStartX = 0;
 
-      // Create dot indicators
       const dotsWrap = document.createElement('div');
       dotsWrap.className = 'slider-dots';
-      dotsWrap.setAttribute('role', 'tablist');
-      dotsWrap.setAttribute('aria-label', 'Sector slides');
       const dots = slides.map((_, i) => {
         const dot = document.createElement('button');
         dot.type = 'button';
@@ -398,30 +567,16 @@
         });
       };
 
-      const go = (next) => {
-        index = (next + slides.length) % slides.length;
-        syncUI();
-      };
-
+      const go = (next) => { index = (next + slides.length) % slides.length; syncUI(); };
       const stop = () => { if (timer) clearInterval(timer); timer = null; };
-      const start = () => {
-        stop();
-        timer = setInterval(() => go(index + 1), 5500);
-      };
+      const start = () => { stop(); timer = setInterval(() => go(index + 1), 5500); };
       const restart = () => { stop(); start(); };
 
       prevBtn.addEventListener('click', () => { go(index - 1); restart(); });
       nextBtn.addEventListener('click', () => { go(index + 1); restart(); });
+      tabs.forEach((tab, i) => tab.addEventListener('click', () => { go(i); restart(); }));
 
-      tabs.forEach((tab, i) => {
-        tab.addEventListener('click', () => { go(i); restart(); });
-      });
-
-      // Touch swipe support
-      track.addEventListener('touchstart', (e) => {
-        touchStartX = e.changedTouches[0].clientX;
-        stop();
-      }, { passive: true });
+      track.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].clientX; stop(); }, { passive: true });
       track.addEventListener('touchend', (e) => {
         const dx = e.changedTouches[0].clientX - touchStartX;
         if (Math.abs(dx) > 48) go(dx < 0 ? index + 1 : index - 1);
@@ -431,14 +586,13 @@
       wrapper?.addEventListener('mouseenter', stop);
       wrapper?.addEventListener('mouseleave', start);
       document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
-
       syncUI();
       start();
     }
   };
 
   /* ------------------------------------------------------------------------
-     7. Product Catalog Controller (Live Search + Quick View + WhatsApp CTA)
+     8. Product Catalog Controller
      ------------------------------------------------------------------------ */
   const CatalogController = {
     init() {
@@ -450,13 +604,11 @@
       const countEl = document.getElementById('catalogCount');
       const pageBrand = document.querySelector('.page-header h1')?.textContent.trim() || 'Selvanayaki Groups';
 
-      // Build Quick-View Modal
       const modal = document.createElement('div');
       modal.className = 'sg-modal';
       modal.id = 'quickViewModal';
       modal.setAttribute('role', 'dialog');
       modal.setAttribute('aria-modal', 'true');
-      modal.setAttribute('aria-hidden', 'true');
       modal.innerHTML = `
         <div class="sg-modal__dialog">
           <button type="button" class="sg-modal__close" aria-label="Close product details">
@@ -482,12 +634,7 @@
       `;
       document.body.appendChild(modal);
 
-      const closeModal = () => {
-        modal.classList.remove('is-open');
-        modal.setAttribute('aria-hidden', 'true');
-        document.body.style.overflow = '';
-      };
-
+      const closeModal = () => { modal.classList.remove('is-open'); document.body.style.overflow = ''; };
       modal.addEventListener('click', (e) => {
         if (e.target === modal || e.target.closest('.sg-modal__close')) closeModal();
       });
@@ -496,11 +643,8 @@
         const img = card.querySelector('img');
         const title = card.querySelector('h3')?.textContent.trim() || 'Product';
         const use = card.querySelector('.primary-use')?.textContent.trim() || 'Authorized Genuine Supply';
-        const desc = Array.from(card.querySelectorAll('.catalog-content p:not(.primary-use)'))
-          .map((p) => p.textContent.trim())
-          .join(' ');
+        const desc = Array.from(card.querySelectorAll('.catalog-content p:not(.primary-use)')).map((p) => p.textContent.trim()).join(' ');
         const msg = `Hi ${pageBrand}, I would like pricing and availability for: ${title}.`;
-
         modal.querySelector('.qv-img').src = img?.getAttribute('src') || '';
         modal.querySelector('.qv-img').alt = img?.alt || title;
         modal.querySelector('.primary-use').textContent = use;
@@ -508,11 +652,9 @@
         modal.querySelector('.qv-desc').textContent = desc;
         modal.querySelector('.qv-wa').href = `https://wa.me/${CONFIG.whatsappDefault}?text=${encodeURIComponent(msg)}`;
         modal.classList.add('is-open');
-        modal.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';
       };
 
-      // Enhance every catalog card with Quick View & WhatsApp buttons
       cards.forEach((card) => {
         const content = card.querySelector('.catalog-content');
         const title = card.querySelector('h3')?.textContent.trim() || 'Product';
@@ -537,7 +679,6 @@
         }
       });
 
-      // Live search filtering
       const applyFilter = () => {
         const q = (searchInput?.value || '').trim().toLowerCase();
         let shown = 0;
@@ -546,16 +687,11 @@
           card.classList.toggle('is-hidden', !match);
           if (match) shown++;
         });
-        if (countEl) {
-          countEl.textContent = `Showing ${shown} of ${cards.length} products`;
-        }
+        if (countEl) countEl.textContent = `Showing ${shown} of ${cards.length} products`;
       };
 
-      if (searchInput) {
-        searchInput.addEventListener('input', applyFilter);
-      }
+      searchInput?.addEventListener('input', applyFilter);
       applyFilter();
-
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && modal.classList.contains('is-open')) closeModal();
       });
@@ -563,44 +699,39 @@
   };
 
   /* ------------------------------------------------------------------------
-     8. Gallery Category Filter & Zero-Dependency Lightbox
+     9. Gallery Filter, Custom Images Renderer & Lightbox
      ------------------------------------------------------------------------ */
   const GalleryLightbox = {
+    grid: null,
+    lb: null,
+    items: [],
+    visibleItems: [],
+    current: 0,
+    activeFilter: 'all',
+
     init() {
-      const grid = document.querySelector('.gallery-grid');
-      if (!grid) return;
+      this.grid = document.querySelector('.gallery-grid');
+      if (!this.grid) return;
 
-      const items = Array.from(grid.querySelectorAll('.gallery-item'));
       const chips = Array.from(document.querySelectorAll('.filter-chip'));
-      let visibleItems = [...items];
-      let current = 0;
-
-      // Filter chips
       chips.forEach((chip) => {
         chip.addEventListener('click', () => {
-          const cat = chip.dataset.filter || 'all';
+          this.activeFilter = chip.dataset.filter || 'all';
           chips.forEach((c) => {
             const active = c === chip;
             c.classList.toggle('is-active', active);
             c.setAttribute('aria-pressed', String(active));
           });
-          visibleItems = [];
-          items.forEach((item) => {
-            const match = cat === 'all' || (item.dataset.category || '') === cat;
-            item.classList.toggle('is-hidden', !match);
-            if (match) visibleItems.push(item);
-          });
+          this.refreshFilter();
         });
       });
 
-      // Build Lightbox Modal
-      const lb = document.createElement('div');
-      lb.className = 'sg-modal';
-      lb.id = 'galleryLightbox';
-      lb.setAttribute('role', 'dialog');
-      lb.setAttribute('aria-modal', 'true');
-      lb.setAttribute('aria-label', 'Image viewer');
-      lb.innerHTML = `
+      this.lb = document.createElement('div');
+      this.lb.className = 'sg-modal';
+      this.lb.id = 'galleryLightbox';
+      this.lb.setAttribute('role', 'dialog');
+      this.lb.setAttribute('aria-modal', 'true');
+      this.lb.innerHTML = `
         <button type="button" class="sg-modal__close" style="position:fixed;top:18px;right:18px;" aria-label="Close viewer">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
@@ -609,89 +740,110 @@
         </button>
         <div class="lb-dialog">
           <div class="lb-stage"><img src="" alt=""></div>
-          <div class="lb-caption">
-            <span class="lb-title"></span>
-            <span class="lb-counter"></span>
-          </div>
+          <div class="lb-caption"><span class="lb-title"></span><span class="lb-counter"></span></div>
         </div>
         <button type="button" class="lb-nav lb-next" aria-label="Next image">
           <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
         </button>
       `;
-      document.body.appendChild(lb);
+      document.body.appendChild(this.lb);
 
-      const lbImg = lb.querySelector('.lb-stage img');
-      const lbTitle = lb.querySelector('.lb-title');
-      const lbCounter = lb.querySelector('.lb-counter');
-
-      const render = () => {
-        const item = visibleItems[current];
-        if (!item) return;
-        const img = item.querySelector('img');
-        lbImg.classList.remove('is-zoomed');
-        lbImg.src = item.dataset.full || img?.getAttribute('src') || '';
-        lbImg.alt = img?.alt || 'Gallery image';
-        lbTitle.textContent = item.dataset.caption || img?.alt || 'Selvanayaki Groups';
-        lbCounter.textContent = `${current + 1} / ${visibleItems.length}`;
-      };
-
-      const open = (idx) => {
-        current = idx;
-        render();
-        lb.classList.add('is-open');
-        document.body.style.overflow = 'hidden';
-      };
-
-      const close = () => {
-        lb.classList.remove('is-open');
-        document.body.style.overflow = '';
-        lbImg.classList.remove('is-zoomed');
-      };
-
-      const step = (delta) => {
-        if (!visibleItems.length) return;
-        current = (current + delta + visibleItems.length) % visibleItems.length;
-        render();
-      };
-
-      items.forEach((item) => {
-        item.setAttribute('tabindex', '0');
-        item.setAttribute('role', 'button');
-        const activate = () => {
-          const idx = visibleItems.indexOf(item);
-          if (idx >= 0) open(idx);
-        };
-        item.addEventListener('click', (e) => { e.preventDefault(); activate(); });
-        item.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
-        });
-      });
-
+      const lbImg = this.lb.querySelector('.lb-stage img');
       lbImg.addEventListener('click', () => lbImg.classList.toggle('is-zoomed'));
-      lb.querySelector('.sg-modal__close').addEventListener('click', close);
-      lb.querySelector('.lb-prev').addEventListener('click', () => step(-1));
-      lb.querySelector('.lb-next').addEventListener('click', () => step(1));
-      lb.addEventListener('click', (e) => { if (e.target === lb) close(); });
+      this.lb.querySelector('.sg-modal__close').addEventListener('click', () => this.close());
+      this.lb.querySelector('.lb-prev').addEventListener('click', () => this.step(-1));
+      this.lb.querySelector('.lb-next').addEventListener('click', () => this.step(1));
+      this.lb.addEventListener('click', (e) => { if (e.target === this.lb) this.close(); });
 
-      // Touch swipe inside lightbox
       let startX = 0;
-      lb.addEventListener('touchstart', (e) => { startX = e.changedTouches[0].clientX; }, { passive: true });
-      lb.addEventListener('touchend', (e) => {
+      this.lb.addEventListener('touchstart', (e) => { startX = e.changedTouches[0].clientX; }, { passive: true });
+      this.lb.addEventListener('touchend', (e) => {
         const dx = e.changedTouches[0].clientX - startX;
-        if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
+        if (Math.abs(dx) > 50) this.step(dx < 0 ? 1 : -1);
       }, { passive: true });
 
       document.addEventListener('keydown', (e) => {
-        if (!lb.classList.contains('is-open')) return;
-        if (e.key === 'Escape') close();
-        if (e.key === 'ArrowRight') step(1);
-        if (e.key === 'ArrowLeft') step(-1);
+        if (!this.lb.classList.contains('is-open')) return;
+        if (e.key === 'Escape') this.close();
+        if (e.key === 'ArrowRight') this.step(1);
+        if (e.key === 'ArrowLeft') this.step(-1);
       });
-    }
+
+      this.syncCustomImages(SiteConfigEngine.data);
+      SiteConfigEngine.onChange((cfg) => this.syncCustomImages(cfg));
+    },
+
+    bindItem(item) {
+      if (item.dataset.lbBound === '1') return;
+      item.dataset.lbBound = '1';
+      item.setAttribute('tabindex', '0');
+      item.setAttribute('role', 'button');
+      const activate = () => {
+        const idx = this.visibleItems.indexOf(item);
+        if (idx >= 0) this.open(idx);
+      };
+      item.addEventListener('click', (e) => { e.preventDefault(); activate(); });
+      item.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
+      });
+    },
+
+    syncCustomImages(cfg) {
+      if (!this.grid) return;
+      this.grid.querySelectorAll('.gallery-item[data-custom="1"]').forEach((el) => el.remove());
+
+      const list = Array.isArray(cfg?.customGallery) ? cfg.customGallery : [];
+      list.forEach((imgObj) => {
+        const cat = imgObj.category || 'brands';
+        const cap = imgObj.caption || 'Custom Photo';
+        const el = document.createElement('div');
+        el.className = 'gallery-item';
+        el.dataset.custom = '1';
+        el.dataset.category = cat;
+        el.dataset.caption = cap;
+        el.dataset.full = imgObj.src;
+        el.innerHTML = `
+          <img src="${escapeHtml(imgObj.src)}" alt="${escapeHtml(cap)}" loading="lazy" decoding="async" />
+          <div class="gallery-overlay"><small>${escapeHtml(cat)}</small><span>${escapeHtml(cap)}</span></div>
+        `;
+        this.grid.prepend(el);
+      });
+
+      this.items = Array.from(this.grid.querySelectorAll('.gallery-item'));
+      this.items.forEach((it) => this.bindItem(it));
+      const allChip = document.querySelector('.filter-chip[data-filter="all"]');
+      if (allChip) allChip.textContent = `All Photos (${this.items.length})`;
+      this.refreshFilter();
+    },
+
+    refreshFilter() {
+      this.visibleItems = [];
+      this.items.forEach((item) => {
+        const match = this.activeFilter === 'all' || (item.dataset.category || '') === this.activeFilter;
+        item.classList.toggle('is-hidden', !match);
+        if (match) this.visibleItems.push(item);
+      });
+    },
+
+    render() {
+      const item = this.visibleItems[this.current];
+      if (!item) return;
+      const img = item.querySelector('img');
+      const lbImg = this.lb.querySelector('.lb-stage img');
+      lbImg.classList.remove('is-zoomed');
+      lbImg.src = item.dataset.full || img?.getAttribute('src') || '';
+      lbImg.alt = img?.alt || 'Gallery image';
+      this.lb.querySelector('.lb-title').textContent = item.dataset.caption || img?.alt || 'Selvanayaki Groups';
+      this.lb.querySelector('.lb-counter').textContent = `${this.current + 1} / ${this.visibleItems.length}`;
+    },
+
+    open(idx) { this.current = idx; this.render(); this.lb.classList.add('is-open'); document.body.style.overflow = 'hidden'; },
+    close() { this.lb.classList.remove('is-open'); document.body.style.overflow = ''; this.lb.querySelector('.lb-stage img').classList.remove('is-zoomed'); },
+    step(delta) { if (!this.visibleItems.length) return; this.current = (this.current + delta + this.visibleItems.length) % this.visibleItems.length; this.render(); }
   };
 
   /* ------------------------------------------------------------------------
-     9. Interactive WhatsApp Inquiry Form (Validated)
+     10. Interactive WhatsApp Inquiry Form
      ------------------------------------------------------------------------ */
   const InquiryForm = {
     init() {
@@ -703,24 +855,20 @@
           const category = form.querySelector('[name="category"]')?.value || 'General Inquiry';
           const message = form.querySelector('[name="message"]')?.value.trim() || '';
           const targetWa = form.dataset.whatsapp || CONFIG.whatsappDefault;
-
           if (!name) {
             Toast.show('Please enter your name.', 'fa-circle-exclamation');
             form.querySelector('[name="name"]')?.focus();
             return;
           }
-
           const lines = [
-            `Hello Selvanayaki Groups!`,
+            'Hello Selvanayaki Groups!',
             `Name: ${name}`,
             phone ? `Phone: ${phone}` : '',
             `Requirement: ${category}`,
             message ? `Details: ${message}` : ''
           ].filter(Boolean);
-
-          const url = `https://wa.me/${targetWa}?text=${encodeURIComponent(lines.join('\n'))}`;
-          window.open(url, '_blank', 'noopener,noreferrer');
-          Toast.show('Opening WhatsApp with your inquiry!', 'fa-circle-check');
+          window.open(`https://wa.me/${targetWa}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener,noreferrer');
+          Toast.show('Opening WhatsApp with your inquiry!');
           form.reset();
         });
       });
@@ -728,7 +876,7 @@
   };
 
   /* ------------------------------------------------------------------------
-     10. Global Command Palette / Quick Search (Ctrl+K or /)
+     11. Global Command Palette (Ctrl+K)
      ------------------------------------------------------------------------ */
   const CommandPalette = {
     init() {
@@ -737,12 +885,9 @@
       modal.id = 'cmdPalette';
       modal.setAttribute('role', 'dialog');
       modal.setAttribute('aria-modal', 'true');
-      modal.setAttribute('aria-label', 'Quick site search');
       modal.innerHTML = `
         <div class="sg-modal__dialog">
-          <button type="button" class="sg-modal__close" aria-label="Close search">
-            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-          </button>
+          <button type="button" class="sg-modal__close" aria-label="Close search"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
           <div class="cmd-input-wrap">
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
             <input type="search" class="cmd-input" placeholder="Search brands, pumps, motors, branches..." autocomplete="off">
@@ -766,21 +911,14 @@
           results.innerHTML = `<div class="cmd-empty">No matching results found. Try "KSB", "Kirloskar", or "Pollachi".</div>`;
           return;
         }
-        results.innerHTML = filtered
-          .map(
-            (item, i) => `
+        results.innerHTML = filtered.map((item, i) => `
           <a href="${item.href}" class="cmd-item ${i === selected ? 'is-selected' : ''}" ${item.external ? 'target="_blank" rel="noopener noreferrer"' : ''}>
             <div class="cmd-item__left">
               <div class="cmd-item__icon"><i class="fa-solid ${item.icon}" aria-hidden="true"></i></div>
-              <div>
-                <div class="cmd-item__title">${item.title}</div>
-                <div class="cmd-item__sub">${item.sub}</div>
-              </div>
+              <div><div class="cmd-item__title">${item.title}</div><div class="cmd-item__sub">${item.sub}</div></div>
             </div>
             <span class="cmd-item__tag">${item.tag}</span>
-          </a>`
-          )
-          .join('');
+          </a>`).join('');
       };
 
       const open = () => {
@@ -792,21 +930,14 @@
         render();
         setTimeout(() => input.focus(), 40);
       };
-
-      const close = () => {
-        modal.classList.remove('is-open');
-        document.body.style.overflow = '';
-      };
+      const close = () => { modal.classList.remove('is-open'); document.body.style.overflow = ''; };
 
       input.addEventListener('input', () => {
         const q = input.value.trim().toLowerCase();
-        filtered = CONFIG.searchIndex.filter(
-          (i) => !q || `${i.title} ${i.sub} ${i.tag}`.toLowerCase().includes(q)
-        );
+        filtered = CONFIG.searchIndex.filter((i) => !q || `${i.title} ${i.sub} ${i.tag}`.toLowerCase().includes(q));
         selected = 0;
         render();
       });
-
       input.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowDown' && filtered.length) {
           e.preventDefault();
@@ -822,11 +953,7 @@
           e.preventDefault();
           const item = filtered[selected];
           close();
-          if (item.external) {
-            window.open(item.href, '_blank', 'noopener,noreferrer');
-          } else {
-            window.location.href = item.href;
-          }
+          item.external ? window.open(item.href, '_blank', 'noopener,noreferrer') : (window.location.href = item.href);
         }
       });
 
@@ -834,7 +961,6 @@
       modal.addEventListener('click', (e) => {
         if (e.target === modal || e.target.closest('.sg-modal__close')) close();
       });
-
       document.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
           e.preventDefault();
@@ -847,7 +973,7 @@
   };
 
   /* ------------------------------------------------------------------------
-     11. Click-to-Copy Contact Info & Dynamic Year
+     12. Copy Helper & Dynamic Year
      ------------------------------------------------------------------------ */
   const Helpers = {
     init() {
@@ -862,18 +988,15 @@
           }
         });
       });
-
       const year = String(new Date().getFullYear());
-      document.querySelectorAll('.js-year').forEach((el) => {
-        el.textContent = year;
-      });
+      document.querySelectorAll('.js-year').forEach((el) => { el.textContent = year; });
     }
   };
 
   /* ------------------------------------------------------------------------
      Bootstrap
      ------------------------------------------------------------------------ */
-  document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('DOMContentLoaded', async () => {
     ThemeManager.init();
     NavbarController.init();
     ScrollWidgets.init();
@@ -885,5 +1008,6 @@
     InquiryForm.init();
     CommandPalette.init();
     Helpers.init();
+    await SiteConfigEngine.init();
   });
 })();
