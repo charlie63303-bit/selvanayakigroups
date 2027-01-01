@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "brandColor": "#2563eb",
+  "defaultTheme": "system",
+  "announcement": {
+    "enabled": false,
+    "text": "Authorized KSB, Kirloskar, Bharat Bijlee, Trubore & Tufropes — Visit our Coimbatore, Pollachi & Dharapuram branches!",
+    "linkText": "Contact Us",
+    "linkHref": "index#contact"
+  },
+  "hero": {
+    "eyebrow": "Trusted Across Tamil Nadu Since 1996",
+    "subtitle": "Coimbatore's authorized dealer and factory-certified service center for KSB Pumps, Kirloskar Pumps, Bharat Bijlee Motors, Trubore Pipes & Tufropes."
+  },
+  "contact": {
+    "phone": "+91 98422 63303",
+    "whatsapp": "919842263303",
+    "email": "selvanayakiksb@gmail.com"
+  },
+  "customGallery": []
+}
