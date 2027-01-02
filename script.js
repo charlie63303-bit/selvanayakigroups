@@ -31,6 +31,9 @@
       { title: 'Coimbatore Head Office', sub: '46, Chinnasamy Naidu Rd, Siddhapudur — 641044', href: 'https://maps.app.goo.gl/rCfxSaP7ziq2GyUZA', tag: 'Branch', icon: 'fa-location-dot', external: true },
       { title: 'Dharapuram Branch', sub: 'Selvanayaki Agency, Anna Nagar — 638656', href: 'https://maps.app.goo.gl/gUfAp7r7i9JsbpQZ8', tag: 'Branch', icon: 'fa-location-dot', external: true },
       { title: 'Pollachi Branch', sub: 'Sabare Pumps & Systems, 179 Raja Mill Rd — 642001', href: 'https://maps.app.goo.gl/pfpWYkWPwXhq5f8z7?g_st=ac', tag: 'Branch', icon: 'fa-location-dot', external: true },
+      { title: 'KSB & Kirloskar Pumps — Coimbatore', sub: 'Head Office · Siddhapudur, Coimbatore 641044', href: 'coimbatore-pumps', tag: 'Location', icon: 'fa-location-dot' },
+      { title: 'KSB & Kirloskar Pumps — Pollachi', sub: 'Raja Mill Rd, Kettimalanpudur, Pollachi 642001', href: 'pollachi-pumps', tag: 'Location', icon: 'fa-location-dot' },
+      { title: 'KSB & Kirloskar Pumps — Dharapuram', sub: 'Anna Nagar, Dharapuram 638656', href: 'dharapuram-pumps', tag: 'Location', icon: 'fa-location-dot' },
       { title: 'Contact & Inquiry', sub: 'Send a quick inquiry via WhatsApp or call +91 98422 63303', href: 'index#contact', tag: 'Support', icon: 'fa-phone-volume' },
       { title: 'Privacy Policy', sub: 'How Selvanayaki Groups handles and protects data', href: 'privacy-policy', tag: 'Legal', icon: 'fa-shield-halved' },
       { title: 'Terms of Service', sub: 'Warranties, turnaround times & governing law', href: 'terms-of-service', tag: 'Legal', icon: 'fa-file-contract' }
